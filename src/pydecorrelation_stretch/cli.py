@@ -10,6 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from . import (
@@ -337,18 +338,17 @@ Examples:
             )
 
     try:
-        # Load image
+        # Load image (smart: RAM or disk-backed memmap for huge files)
         if args.verbose:
             print("Loading image...")
 
-        import cv2
+        from .io_utils import smart_load_image
 
-        image = cv2.imread(str(input_path))
-        if image is None:
-            raise ValueError(f"Could not load image from {input_path}")
-
-        # Convert BGR to RGB
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        loading = smart_load_image(str(input_path))
+        image = loading.data
+        if args.verbose:
+            mode_name = "disk-backed memmap" if loading.is_memmap else "RAM"
+            print(f"Loaded via {mode_name}.")
 
         if args.verbose:
             print(f"Image dimensions: {image.shape}")
