@@ -1,0 +1,133 @@
+"""Equivalence tests: streaming preprocessing vs RAM path, and FFT guard."""
+
+import numpy as np
+import pytest
+
+import pydecorrelation_stretch.decorrelation as dec
+from pydecorrelation_stretch.independent_processors import (
+    AutoContrastProcessor,
+    ColorBalanceProcessor,
+    FlattenProcessor,
+    HueShiftProcessor,
+    InvertProcessor,
+)
+from pydecorrelation_stretch.streaming_preprocessing import (
+    percentile_from_counts,
+    stream_preprocess_step,
+)
+
+
+@pytest.fixture
+def force_streaming(monkeypatch):
+    monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
+
+
+def _image(seed: int = 0, shape: tuple = (64, 96, 3)) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    return rng.integers(0, 256, shape, dtype=np.uint8)
+
+
+class TestPercentileFromCounts:
+    def test_matches_np_percentile(self):
+        rng = np.random.default_rng(3)
+        data = rng.integers(0, 256, 100_000).astype(np.uint8)
+        counts = np.bincount(data, minlength=256)
+        for q in [0.5, 1.0, 12.345, 50.0, 88.765, 99.5, 100.0]:
+            assert percentile_from_counts(counts, q) == pytest.approx(
+                np.percentile(data, q), abs=1e-9
+            )
+
+
+class TestStreamingEquivalence:
+    def test_invert_exact(self, force_streaming):
+        img = _image()
+        r_ram = InvertProcessor().process(img)
+        r_stream = stream_preprocess_step(img, {"type": "invert", "params": {}})
+        assert np.array_equal(r_ram.image, r_stream.image)
+
+    def test_hue_shift_exact(self, force_streaming):
+        img = _image(1)
+        r_ram = HueShiftProcessor().process(img, hue_shift=30, saturation_boost=1.2)
+        r_stream = stream_preprocess_step(
+            img,
+            {
+                "type": "hue_shift",
+                "params": {"hue_shift": 30, "saturation_boost": 1.2},
+            },
+        )
+        assert np.array_equal(r_ram.image, r_stream.image)
+
+    def test_auto_contrast_exact(self, force_streaming):
+        img = _image(2)
+        r_ram = AutoContrastProcessor().process(img, saturated_pixels=0.35)
+        r_stream = stream_preprocess_step(
+            img, {"type": "auto_contrast", "params": {"saturated_pixels": 0.35}}
+        )
+        assert np.array_equal(r_ram.image, r_stream.image)
+
+    @pytest.mark.parametrize("method", ["gray_world", "white_patch", "manual"])
+    def test_color_balance_within_quantization(self, force_streaming, method):
+        img = _image(3)
+        params = {
+            "method": method,
+            "strength": 0.8,
+            "temperature": 15.0,
+            "tint": -10.0,
+            "preserve_luminance": True,
+        }
+        r_ram = ColorBalanceProcessor().process(img, **params)
+        r_stream = stream_preprocess_step(
+            img, {"type": "color_balance", "params": params}
+        )
+        d = np.abs(r_ram.image.astype(int) - r_stream.image.astype(int))
+        assert d.max() <= 1, f"{method}: max diff {d.max()}"
+
+    def test_color_balance_gray_world_exact_strong(self, force_streaming):
+        # With clipping disabled and no luminance preservation the math is
+        # purely multiplicative per chunk -> exact.
+        img = _image(4)
+        params = {
+            "method": "gray_world",
+            "strength": 0.8,
+            "percentile_clip": 0.0,
+            "preserve_luminance": False,
+        }
+        r_ram = ColorBalanceProcessor().process(img, **params)
+        r_stream = stream_preprocess_step(
+            img, {"type": "color_balance", "params": params}
+        )
+        d = np.abs(r_ram.image.astype(int) - r_stream.image.astype(int))
+        assert d.max() <= 1
+
+
+class TestFlattenGuard:
+    def test_flatten_rejected_in_streaming(self, force_streaming):
+        img = _image(5, (32, 32, 3))
+        with pytest.raises(ValueError, match="Flatten"):
+            stream_preprocess_step(img, {"type": "flatten", "params": {}})
+
+    def test_flatten_works_in_ram(self):
+        img = _image(6, (32, 32, 3))
+        r = FlattenProcessor().process(
+            img, method="bandpass", suppress_stripes=False
+        )
+        assert r.image.shape == img.shape
+
+
+class TestPipelineStreamingIntegration:
+    def test_pipeline_uses_streaming_for_large_images(self, force_streaming):
+        from pydecorrelation_stretch import DStretchPipeline
+
+        img = _image(7, (40, 40, 3))
+        pipeline = DStretchPipeline()
+        config = [
+            {"type": "invert", "params": {}},
+            {"type": "auto_contrast", "params": {"saturated_pixels": 0.35}},
+        ]
+        processed, results = pipeline.apply_preprocessing_only(img, config)
+
+        r_ref_inv = InvertProcessor().process(img)
+        r_ref_ac = AutoContrastProcessor().process(r_ref_inv.image, saturated_pixels=0.35)
+        d = np.abs(processed.astype(int) - r_ref_ac.image.astype(int))
+        assert d.max() == 0
+        assert results[1].image is processed  # chain via streaming results

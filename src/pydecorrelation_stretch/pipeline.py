@@ -157,8 +157,19 @@ class DStretchPipeline:
         self, image: np.ndarray, preprocessing_steps: list[dict[str, Any]]
     ) -> tuple[np.ndarray, list[ProcessorResult]]:
         """Apply preprocessing steps in sequence."""
+        from .decorrelation import _should_stream
+
         current_image = image
         results = []
+
+        if _should_stream(image):
+            from .streaming_preprocessing import stream_preprocess_step
+
+            for step_config in preprocessing_steps:
+                result = stream_preprocess_step(current_image, step_config)
+                results.append(result)
+                current_image = result.image
+            return current_image, results
 
         for step_config in preprocessing_steps:
             processor_type = step_config.get("type")
