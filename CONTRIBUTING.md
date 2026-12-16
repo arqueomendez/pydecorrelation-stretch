@@ -1,6 +1,6 @@
 # Contributing to PyDecorrelation Stretch
 
-Thank you for your interest in contributing to PyDecorrelation Stretch! We welcome contributions from everyone. By participating in this project, you agree to abide by our code of conduct (if applicable).
+Thank you for your interest in contributing to PyDecorrelation Stretch! We welcome contributions from everyone. By participating in this project, you agree to abide by our [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 
 ## Getting Started
 
