@@ -157,13 +157,49 @@ cv2.imwrite("output.jpg", cv2.cvtColor(enhanced, cv2.COLOR_RGB2BGR))
 ## Arquitectura y Detalles Técnicos
 
 - Núcleo matemático desacoplado de interfaces
-- Procesadores independientes (preprocesamiento: flatten, auto-contraste, balance de color, etc.)
+- Procesadores independientes (preprocesamiento: flatten, auto-contraste, balance de color, hue shift, invert)
 - Pipeline configurable y extensible
-- Optimización: LUTs precomputadas, procesamiento por chunks (streaming) para imágenes masivas, float32 en conversiones de color, threading en GUI
+- Optimización: LUTs precomputadas, float32 en conversiones de color, estadísticas por acumulación de Gram (sin copia interna de `np.cov`), threading en GUI
+- Historia del desarrollo técnico: [`docs/PROCESS.md`](docs/PROCESS.md)
 
-> **Imágenes masivas**: a partir de ~256 MB de datos sin comprimir, el procesamiento entra en modo streaming por chunks (el CLI carga vía memmap en disco automáticamente). El argumento `--selection-mask` (máscara de selección) es compatible con el modo streaming y calibra el realce solo con los píxeles seleccionados (la transformación se aplica a toda la imagen, estilo DStretch); la máscara debe caber en memoria (~1 byte por píxel).
->
-> El preprocesamiento también corre en streaming: `invert`, `auto_contrast`, `hue_shift` y `color_balance` soportan imágenes de cualquier tamaño (con estadísticas globales en dos pasadas). `flatten` en imágenes masivas usa **reducción de resolución adaptativa** (factor automático según presupuesto de memoria: el fondo se estima en la imagen reducida y se retro-proyecta por chunks; desviación ~0,6-1% del rango). Los métodos morfológicos (`sliding_paraboloid`, `rolling_ball`) y la supresión de bandas FFT no están disponibles en este modo (error claro).
+### Procesamiento de Imágenes Masivas (Streaming)
+
+A partir de **256 MB de datos sin comprimir**, todo el pipeline entra en modo streaming por chunks con RAM acotada (~2× el tamaño raw): carga, preprocesamiento, decorrelación y guardado.
+
+| Etapa | Comportamiento |
+|---|---|
+| Carga (CLI y GUI) | `smart_load_image`: memmap en disco si raw > min(10% RAM, 256 MB); TIFF/JPEG/PNG/… decodificados por chunks de 1024 filas |
+| Decorrelación | Media/cov por acumulación de Gram por chunks de 512 filas; transformación y escritura por chunks (output en memmap) |
+| Preprocesamiento | `invert`/`hue_shift`: single-pass. `auto_contrast`/`color_balance`: dos pasadas con histogramas exactos (percentiles idénticos a `np.percentile`) |
+| `flatten` (masivas) | **Reducción de resolución adaptativa**: factor automático `ceil(√(raw/32MB))` acotado 2–64; el fondo se estima en la imagen reducida y se retro-proyección por chunks (desviación ~0,6–1% del rango) |
+| Guardado (GUI) | BMP incremental + re-encode único; nunca materializa el output completo |
+
+**Equivalencia con el modo RAM**: los caminos streaming y RAM producen resultados **bit-exactos** (verificados por la suite de tests) en decorrelación (con y sin máscara), `invert`, `hue_shift` y `auto_contrast`; `color_balance` difiere a lo sumo en 1 nivel uint8 (ruido de asociación float).
+
+**Límites documentados del modo streaming**:
+- `selection_mask` calibra las estadísticas solo con los píxeles seleccionados y aplica la transformación a toda la imagen (semántica DStretch); funciona en streaming con paridad bit-exacta. La máscara debe caber en memoria (~1 byte por píxel; ~1,6 GB para 40k×40k).
+- Métodos de `flatten` morfológicos (`sliding_paraboloid`, `rolling_ball`) y la supresión de bandas FFT no están disponibles en imágenes masivas (error claro con alternativas).
+- Máscara vacía o con muy pocos píxeles: mismo comportamiento que el modo RAM (covarianza mal condicionada → clamp de autovalores).
+
+### Cobertura de Tests
+
+La suite (57+ tests) verifica:
+- Núcleo: decorrelación, 23 colorspaces (roundtrip), procesadores, pipeline, CLI
+- Streaming: equivalencia bit-exacta streaming vs RAM (con/sin máscara, todas las rutas), memoria acotada (tracemalloc), guardado streaming exacto, guard de flatten
+- Ejemplos: smoke test que ejecuta `examples/basic_usage.py` de punta a punta
+- CLI: conversión de configuración, argv completo vía `main()` y subprocess real
+- GUI: lógica headless (ruteo streaming, parámetros, guardado) sin requerir display
+
+```bash
+uv run pytest
+```
+
+### Documentación Adicional
+
+- [`docs/PROCESS.md`](docs/PROCESS.md): historia técnica completa del proyecto (reorganización, optimización, decisiones y verificaciones)
+- [`docs/pixel_inspector.md`](docs/pixel_inspector.md) y [`docs/zoom_pan.md`](docs/zoom_pan.md): manual de funciones de la GUI
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): guía de contribución
+- [`scripts/validation.py`](scripts/validation.py): harness de validación contra referencias de DStretch ImageJ
 - Documentación inline y en `docs/`
 
 ## Estructura del Proyecto
@@ -171,16 +207,22 @@ cv2.imwrite("output.jpg", cv2.cvtColor(enhanced, cv2.COLOR_RGB2BGR))
 ```
 pydecorrelation-stretch/
 ├── src/pydecorrelation_stretch/  # Paquete principal
-│   ├── decorrelation.py    # Algoritmo principal
-│   ├── colorspaces.py      # Transformaciones de color
+│   ├── decorrelation.py    # Algoritmo principal (RAM + streaming)
+│   ├── colorspaces.py      # Transformaciones de color (23 espacios)
+│   ├── streaming.py        # StreamingCovariance (acumulación de Gram)
+│   ├── streaming_preprocessing.py  # Preprocesamiento streaming + flatten adaptativo
+│   ├── independent_processors.py   # Procesadores de preprocesamiento
+│   ├── pipeline.py         # Pipeline configurable
+│   ├── io_utils.py         # Carga inteligente (RAM/memmap)
+│   ├── numba_utils.py      # Aceleración numba (LAB)
+│   ├── exact_matrices.py   # Matrices predefinidas de DStretch
 │   ├── cli.py              # Interfaz CLI
-│   ├── gui.py              # Interfaz gráfica
-│   └── ...
-├── scripts/               # Scripts auxiliares (validación, build)
-├── tests/                 # Pruebas automáticas
-├── examples/              # Ejemplos de uso
+│   └── gui.py              # Interfaz gráfica (CustomTkinter)
+├── scripts/               # Scripts auxiliares (validación)
+├── tests/                 # Suite completa (núcleo, streaming, CLI, GUI headless)
+├── examples/              # Ejemplos de uso (ejecutables como smoke test)
 ├── docs/                  # Documentación técnica
-└── validation_images/     # Imágenes de validación (no versionadas)
+└── test_images/           # Imágenes de prueba
 ```
 
 ## Contribución
