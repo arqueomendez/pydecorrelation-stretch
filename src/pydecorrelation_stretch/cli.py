@@ -38,31 +38,31 @@ def _convert_config_to_list(config: dict) -> list:
 def main():
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="DStretch Python v2.0 - Independent Pipeline Architecture",
+        description="PyDecorrelation Stretch - Decorrelation stretch for rock art analysis",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
   # Basic processing with default YDS colorspace
-  dstretch input.jpg
+  pydecorrelation-stretch input.jpg
   
   # Specify colorspace and intensity
-  dstretch input.jpg --colorspace CRGB --scale 25
+  pydecorrelation-stretch input.jpg --colorspace CRGB --scale 25
   
   # Apply preprocessing before decorrelation
-  dstretch input.jpg --auto-contrast --color-balance --colorspace LRE
+  pydecorrelation-stretch input.jpg --auto-contrast --color-balance --colorspace LRE
   
   # Use enhancement preset
-  dstretch input.jpg --preset faint_reds
+  pydecorrelation-stretch input.jpg --preset faint_reds
   
   # Full preprocessing pipeline
-  dstretch input.jpg --invert --flatten --auto-contrast --color-balance --colorspace YDS
+  pydecorrelation-stretch input.jpg --invert --flatten --auto-contrast --color-balance --colorspace YDS
   
   # Save to specific output file
-  dstretch input.jpg --colorspace LRE --output enhanced.jpg
+  pydecorrelation-stretch input.jpg --colorspace LRE --output enhanced.jpg
   
   # List available colorspaces and processors
-  dstretch --list-colorspaces
-  dstretch --list-processors
+  pydecorrelation-stretch --list-colorspaces
+  pydecorrelation-stretch --list-processors
         """,
     )
 
@@ -117,7 +117,7 @@ Examples:
     parser.add_argument(
         "--version",
         action="version",
-        version="DStretch Python 2.0.0 - Independent Pipeline Architecture",
+        version="pydecorrelation-stretch " + __import__("pydecorrelation_stretch").__version__,
     )
 
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose output")
@@ -319,7 +319,11 @@ Examples:
 
     # Verbose output
     if args.verbose:
-        print("DStretch Python v2.0 - Independent Pipeline Architecture")
+        print(
+            "PyDecorrelation Stretch "
+            + __import__("pydecorrelation_stretch").__version__
+            + " - Independent Pipeline Architecture"
+        )
         print(f"Input: {input_path}")
         print(f"Output: {output_path}")
         print(f"Colorspace: {args.colorspace}")

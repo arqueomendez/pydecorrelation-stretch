@@ -4,15 +4,16 @@ DStretch Python - Decorrelation Stretch para análisis de arte rupestre y arqueo
 Inspirado y basado en el plugin DStretch original de Jon Harman (ImageJ).
 
 Autor principal: Víctor Méndez
-Asistido por: Claude Sonnet 4, Gemini 2.5 Pro, Copilot con GPT-4.1
-
-Versión 0.0.2: Arquitectura de pipeline independiente
 """
 
-__version__ = "0.0.2"
-__author__ = (
-    "Víctor Méndez, asistido por Claude Sonnet 4, Gemini 2.5 Pro, Copilot con GPT-4.1"
-)
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _pkg_version
+
+try:
+    __version__ = _pkg_version("pydecorrelation-stretch")
+except PackageNotFoundError:  # running from source without install
+    __version__ = "unknown"
+__author__ = "Víctor Méndez"
 
 # Core decorrelation algorithm (legacy)
 # Core decorrelation algorithm (legacy)
