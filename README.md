@@ -163,7 +163,7 @@ cv2.imwrite("output.jpg", cv2.cvtColor(enhanced, cv2.COLOR_RGB2BGR))
 
 > **Imágenes masivas**: a partir de ~256 MB de datos sin comprimir, el procesamiento entra en modo streaming por chunks (el CLI carga vía memmap en disco automáticamente). El argumento `--selection-mask` (máscara de selección) no está disponible en modo streaming; procesá sin máscara o recortá la imagen previamente.
 >
-> El preprocesamiento también corre en streaming: `invert`, `auto_contrast`, `hue_shift` y `color_balance` soportan imágenes de cualquier tamaño (con estadísticas globales en dos pasadas); `flatten` **no está disponible** en imágenes masivas (requiere FFT/morfología de imagen completa) y devuelve un error claro.
+> El preprocesamiento también corre en streaming: `invert`, `auto_contrast`, `hue_shift` y `color_balance` soportan imágenes de cualquier tamaño (con estadísticas globales en dos pasadas). `flatten` en imágenes masivas usa **reducción de resolución adaptativa** (factor automático según presupuesto de memoria: el fondo se estima en la imagen reducida y se retro-proyecta por chunks; desviación ~0,6-1% del rango). Los métodos morfológicos (`sliding_paraboloid`, `rolling_ball`) y la supresión de bandas FFT no están disponibles en este modo (error claro).
 - Documentación inline y en `docs/`
 
 ## Estructura del Proyecto
