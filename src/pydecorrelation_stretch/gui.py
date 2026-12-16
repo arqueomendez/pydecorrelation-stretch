@@ -948,12 +948,37 @@ class DStretchGUI:
                     if self.processed_image is not None
                     else self.original_image
                 )
-                enhanced = self.processors[name](source)
+                enhanced = self._run_processor(source, name)
                 self.root.after(0, self._update_direct_result, enhanced)
             except Exception as e:
                 self.root.after(0, self._set_status, f"Error applying {name}: {str(e)}")
 
         threading.Thread(target=process, daemon=True).start()
+
+    def _run_processor(self, image, name):
+        """Run one preprocessing step, streaming when the image is huge."""
+        from .decorrelation import _should_stream
+        from .streaming_preprocessing import stream_preprocess_step
+
+        if _should_stream(image):
+            params = self._streaming_params_for(name)
+            return stream_preprocess_step(
+                image, {"type": name, "params": params}
+            ).image
+        return self.processors[name](image)
+
+    def _streaming_params_for(self, name):
+        """Map GUI settings to streaming preprocessing params."""
+        if name == "auto_contrast":
+            return {"saturated_pixels": self.advanced_settings["contrast_clip"]}
+        if name == "color_balance":
+            return {
+                "method": self.advanced_settings["balance_method"],
+                "strength": self.advanced_settings["balance_strength"],
+            }
+        if name == "hue_shift":
+            return {"hue_shift": 30, "saturation_boost": 1.0}
+        return {}
 
     def _rebuild_current_image(self):
         def rebuild():
@@ -970,7 +995,7 @@ class DStretchGUI:
                 ]
                 for name in order:
                     if name in self.active_processors:
-                        img = self.processors[name](img)
+                        img = self._run_processor(img, name)
                 self.root.after(0, self._update_rebuilt_result, img)
             except Exception as e:
                 self.root.after(0, self._set_status, f"Error rebuilding: {str(e)}")

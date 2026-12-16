@@ -131,3 +131,45 @@ class TestPipelineStreamingIntegration:
         d = np.abs(processed.astype(int) - r_ref_ac.image.astype(int))
         assert d.max() == 0
         assert results[1].image is processed  # chain via streaming results
+
+
+class TestGuiRouting:
+    """GUI _run_processor must route huge images to the streaming dispatcher."""
+
+    def test_run_processor_routes_by_size(self, monkeypatch):
+        import pydecorrelation_stretch.decorrelation as dec
+        import pydecorrelation_stretch.gui as guimod
+
+        cls = guimod.DStretchGUI
+
+        class FakeGUI:
+            _run_processor = cls._run_processor
+            _streaming_params_for = cls._streaming_params_for
+            _apply_auto_contrast = cls._apply_auto_contrast
+            _apply_color_balance = cls._apply_color_balance
+            _apply_flatten = cls._apply_flatten
+            _apply_hue_shift = cls._apply_hue_shift
+            advanced_settings = {
+                "contrast_clip": 0.1,
+                "balance_method": "gray_world",
+                "balance_strength": 1.0,
+                "flatten_method": "gaussian",
+                "flatten_large": 40.0,
+                "flatten_small": 3.0,
+            }
+            processors = {"invert": lambda img: 255 - img}
+
+        rng = np.random.default_rng(2)
+        img = rng.integers(0, 256, (48, 64, 3), dtype=np.uint8)
+        g = FakeGUI()
+
+        # Small: RAM dict path
+        assert np.array_equal(g._run_processor(img, "invert"), 255 - img)
+
+        # Forced streaming: same output through the dispatcher
+        monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
+        assert np.array_equal(g._run_processor(img, "invert"), 255 - img)
+
+        # Flatten guard propagates as a clear ValueError
+        with pytest.raises(ValueError, match="Flatten"):
+            g._run_processor(img, "flatten")
