@@ -103,8 +103,11 @@ class TestStreamingEquivalence:
 class TestFlattenGuard:
     def test_flatten_rejected_in_streaming(self, force_streaming):
         img = _image(5, (32, 32, 3))
-        with pytest.raises(ValueError, match="Flatten"):
-            stream_preprocess_step(img, {"type": "flatten", "params": {}})
+        # Morphological methods (per-pixel maxima) cannot stream at all
+        with pytest.raises(ValueError, match="streaming"):
+            stream_preprocess_step(
+                img, {"type": "flatten", "params": {"method": "rolling_ball"}}
+            )
 
     def test_flatten_works_in_ram(self):
         img = _image(6, (32, 32, 3))
@@ -170,6 +173,94 @@ class TestGuiRouting:
         monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
         assert np.array_equal(g._run_processor(img, "invert"), 255 - img)
 
-        # Flatten guard propagates as a clear ValueError
-        with pytest.raises(ValueError, match="Flatten"):
-            g._run_processor(img, "flatten")
+        # Flatten on a huge image now works via the linear bandpass default
+        r_flat = g._run_processor(img, "flatten")
+        assert r_flat.shape == img.shape and r_flat.dtype == np.uint8
+
+        # Morphological flatten methods stay rejected in streaming
+        with pytest.raises(ValueError, match="streaming"):
+            g._run_processor(img, "flatten") if False else stream_preprocess_step(
+                img, {"type": "flatten", "params": {"method": "rolling_ball"}}
+            )
+
+
+class TestStreamingFlatten:
+    """Adaptive reduced-resolution flatten for huge images."""
+
+    def test_adaptive_factor_bounds(self):
+        from pydecorrelation_stretch.streaming_preprocessing import (
+            _adaptive_flatten_factor,
+        )
+
+        assert _adaptive_flatten_factor(1_000_000) == 2
+        f_5gb = _adaptive_flatten_factor(5_000_000_000)
+        assert 2 <= f_5gb <= 64
+        # Reduced payload stays within budget (factor squared)
+        assert 5_000_000_000 / f_5gb**2 <= 64 * 1024 * 1024
+
+    def test_bandpass_close_to_ram(self, force_streaming):
+        from pydecorrelation_stretch.independent_processors import FlattenProcessor
+
+        rng = np.random.default_rng(11)
+        y, _x = np.mgrid[0:256, 0:384]
+        bg = 40 * np.sin(2 * np.pi * y / 200) + 90
+        img = np.clip(bg[..., None] + rng.normal(0, 20, (256, 384, 3)), 0, 255).astype(
+            np.uint8
+        )
+
+        r_ram = FlattenProcessor().process(img, suppress_stripes=False)
+        r_stream = stream_preprocess_step(
+            img, {"type": "flatten", "params": {"suppress_stripes": False}}
+        )
+        d = np.abs(r_ram.image.astype(int) - r_stream.image.astype(int))
+        assert d.mean() <= 4.0  # ~1.5% of range
+        assert d.max() <= 40
+
+    def test_gaussian_nearly_exact(self, force_streaming):
+        from pydecorrelation_stretch.independent_processors import FlattenProcessor
+
+        rng = np.random.default_rng(12)
+        y, _x = np.mgrid[0:256, 0:384]
+        img = np.clip(
+            (90 + 30 * np.sin(2 * np.pi * y / 150))[..., None]
+            + rng.normal(0, 15, (256, 384, 3)),
+            0,
+            255,
+        ).astype(np.uint8)
+
+        r_ram = FlattenProcessor().process(img, method="gaussian")
+        r_stream = stream_preprocess_step(
+            img, {"type": "flatten", "params": {"method": "gaussian"}}
+        )
+        d = np.abs(r_ram.image.astype(int) - r_stream.image.astype(int))
+        assert d.mean() <= 1.0
+
+    def test_morphological_methods_rejected(self, force_streaming):
+        img = _image(13, (64, 64, 3))
+        for method in ("sliding_paraboloid", "rolling_ball"):
+            with pytest.raises(ValueError, match="streaming"):
+                stream_preprocess_step(
+                    img, {"type": "flatten", "params": {"method": method}}
+                )
+
+    def test_stripes_auto_disabled_documented(self, force_streaming):
+        rng = np.random.default_rng(14)
+        img = rng.integers(0, 256, (128, 128, 3), dtype=np.uint8)
+        r = stream_preprocess_step(
+            img, {"type": "flatten", "params": {"suppress_stripes": True}}
+        )
+        assert r.statistics["stripes_suppression_applied"] is False
+        assert r.statistics["downscale_factor"] >= 2
+
+    def test_memory_bounded(self, force_streaming):
+        import tracemalloc
+
+        rng = np.random.default_rng(15)
+        img = rng.integers(0, 256, (4000, 4000, 3), dtype=np.uint8)  # 48 MB raw
+        tracemalloc.start()
+        stream_preprocess_step(
+            img, {"type": "flatten", "params": {"suppress_stripes": False}}
+        )
+        _cur, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        assert peak < 1_500_000_000  # bounded, far below full float64 math

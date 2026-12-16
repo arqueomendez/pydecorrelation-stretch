@@ -1028,7 +1028,7 @@ class DStretchGUI:
             filetypes=[("JPEG", "*.jpg"), ("PNG", "*.png"), ("TIFF", "*.tiff")],
             defaultextension=".jpg",
         )
-        if filename:
+        if filename and self.processed_image is not None:
             try:
                 is_huge = isinstance(self.processed_image, np.memmap) or (
                     getattr(self.processed_image, "nbytes", 0) > 256 * 1024 * 1024
@@ -1048,6 +1048,7 @@ class DStretchGUI:
                     image_to_save = self.processed_image.copy()
 
                     if needs_resize:
+                        assert self.original_dimensions is not None
                         orig_w, orig_h = self.original_dimensions
                         image_to_save = cv2.resize(
                             image_to_save,
@@ -1077,6 +1078,8 @@ class DStretchGUI:
         constant RAM) and then re-encodes it once to the requested format.
         """
         img = self.processed_image
+        if img is None:
+            return
         height, width = img.shape[:2]
         save_kwargs = self._save_kwargs(filename)
         tmp_bmp = None
