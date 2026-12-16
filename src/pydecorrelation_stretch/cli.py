@@ -117,7 +117,8 @@ Examples:
     parser.add_argument(
         "--version",
         action="version",
-        version="pydecorrelation-stretch " + __import__("pydecorrelation_stretch").__version__,
+        version="pydecorrelation-stretch "
+        + __import__("pydecorrelation_stretch").__version__,
     )
 
     parser.add_argument("-v", "--verbose", action="store_true", help="Verbose output")
