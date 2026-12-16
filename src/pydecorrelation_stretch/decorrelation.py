@@ -129,17 +129,17 @@ class DecorrelationStretch:
             image: Input RGB image
             colorspace: Colorspace for analysis
             scale: Enhancement scale factor
-            selection_mask: Optional selection mask for analysis
+            selection_mask: Optional boolean mask selecting which pixels
+                calibrate the statistics (mean/covariance); the resulting
+                transform is applied to the WHOLE image (DStretch-style
+                calibration). Works in both RAM and streaming (large-image)
+                modes; the mask itself must fit in memory (~1 byte per
+                pixel).
 
         Returns:
             ProcessingResult: Result with processed image and metadata
         """
         self._validate_inputs(image, colorspace, scale)
-        if selection_mask is not None and _should_stream(image):
-            raise ValueError(
-                "selection_mask is not supported in streaming mode "
-                "(large images); process without a mask or crop the image first"
-            )
         # Keep a reference (not a copy) to save memory with large images;
         # callers must not mutate the input array while the result is alive.
         self._last_original = image
@@ -334,7 +334,19 @@ class DecorrelationStretch:
         """
         Calculate statistics using streaming (chunked) processing.
         Fuses 'to_colorspace' and stat accumulation to avoid creating large intermediate arrays.
+
+        When selection_mask is provided, only masked pixels of each chunk
+        feed the statistics (same calibration-only semantics as the RAM
+        path); the transform is still applied to the whole image.
         """
+        if selection_mask is not None:
+            if (
+                selection_mask.shape[:2] != image.shape[:2]
+                or selection_mask.dtype != bool
+            ):
+                raise ValueError(
+                    "Selection mask must match image dimensions and be boolean"
+                )
         streamer = StreamingCovariance(n_features=3)
 
         height, width = image.shape[:2]
@@ -352,7 +364,14 @@ class DecorrelationStretch:
 
             # 3. Update Statistics
             chunk_flat = chunk_trans.reshape(-1, 3)
-            streamer.update(chunk_flat)
+            if selection_mask is not None:
+                # Mask is aligned by the same row-slice (row-major), so a
+                # per-chunk fancy index reads only this slice's mask rows.
+                mask_chunk = np.asarray(selection_mask[i:end_i])
+                if mask_chunk.any():
+                    streamer.update(chunk_flat[mask_chunk.ravel()])
+            else:
+                streamer.update(chunk_flat)
 
         return streamer.finalize()
 

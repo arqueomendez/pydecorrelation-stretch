@@ -161,7 +161,7 @@ cv2.imwrite("output.jpg", cv2.cvtColor(enhanced, cv2.COLOR_RGB2BGR))
 - Pipeline configurable y extensible
 - Optimización: LUTs precomputadas, procesamiento por chunks (streaming) para imágenes masivas, float32 en conversiones de color, threading en GUI
 
-> **Imágenes masivas**: a partir de ~256 MB de datos sin comprimir, el procesamiento entra en modo streaming por chunks (el CLI carga vía memmap en disco automáticamente). El argumento `--selection-mask` (máscara de selección) no está disponible en modo streaming; procesá sin máscara o recortá la imagen previamente.
+> **Imágenes masivas**: a partir de ~256 MB de datos sin comprimir, el procesamiento entra en modo streaming por chunks (el CLI carga vía memmap en disco automáticamente). El argumento `--selection-mask` (máscara de selección) es compatible con el modo streaming y calibra el realce solo con los píxeles seleccionados (la transformación se aplica a toda la imagen, estilo DStretch); la máscara debe caber en memoria (~1 byte por píxel).
 >
 > El preprocesamiento también corre en streaming: `invert`, `auto_contrast`, `hue_shift` y `color_balance` soportan imágenes de cualquier tamaño (con estadísticas globales en dos pasadas). `flatten` en imágenes masivas usa **reducción de resolución adaptativa** (factor automático según presupuesto de memoria: el fondo se estima en la imagen reducida y se retro-proyecta por chunks; desviación ~0,6-1% del rango). Los métodos morfológicos (`sliding_paraboloid`, `rolling_ball`) y la supresión de bandas FFT no están disponibles en este modo (error claro).
 - Documentación inline y en `docs/`

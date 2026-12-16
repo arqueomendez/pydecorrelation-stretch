@@ -75,17 +75,21 @@ class TestChunkedProcessEquivalence:
 
 
 class TestStreamingMaskPolicy:
-    """selection_mask in streaming mode must fail loudly, not silently."""
+    """selection_mask in streaming mode must work with RAM-path parity."""
 
-    def test_mask_rejected_in_streaming(self, monkeypatch, force_streaming_threshold):
+    def test_mask_supported_in_streaming_with_parity(
+        self, monkeypatch, force_streaming_threshold
+    ):
         rng = np.random.default_rng(5)
-        img = rng.integers(0, 256, (32, 32, 3), dtype=np.uint8)
-        mask = np.zeros((32, 32), dtype=bool)
-        mask[8:16, 8:16] = True
+        img = rng.integers(0, 256, (64, 64, 3), dtype=np.uint8)
+        mask = np.zeros((64, 64), dtype=bool)
+        mask[8:48, 8:48] = True
 
         force_streaming_threshold()
-        with pytest.raises(ValueError, match="selection_mask"):
-            DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=mask)
+        r_stream = DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=mask)
+        monkeypatch.undo()
+        r_ram = DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=mask)
+        assert np.array_equal(r_stream.processed_image, r_ram.processed_image)
 
     def test_mask_supported_in_ram(self):
         rng = np.random.default_rng(5)
@@ -160,3 +164,67 @@ class TestStreamSave:
             saved = np.array(Image.open(out).convert("RGB"))
             assert saved.shape == img.shape
             assert np.array_equal(saved, img)
+
+
+class TestStreamingMaskSupport:
+    """selection_mask works in streaming mode with RAM-path parity."""
+
+    def _bimodal_image(self) -> tuple[np.ndarray, np.ndarray]:
+        """Image with two statistical regions; mask selects only one."""
+        rng = np.random.default_rng(21)
+        img = rng.integers(0, 256, (3000, 2000, 3), dtype=np.uint8)
+        # Top-left block: strongly darker, distinct statistics
+        img[200:1200, 200:1000] = (img[200:1200, 200:1000] // 4) + 10
+        mask = np.zeros(img.shape[:2], dtype=bool)
+        mask[200:1200, 200:1000] = True
+        return img, mask
+
+    def test_bit_exact_with_mask_statistical(self, monkeypatch):
+        img, mask = self._bimodal_image()
+        r_ram = DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=mask)
+
+        monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
+        r_stream = DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=mask)
+
+        assert np.array_equal(r_ram.processed_image, r_stream.processed_image)
+        assert np.allclose(r_ram.color_mean, r_stream.color_mean, atol=1e-4)
+
+    def test_bit_exact_with_mask_matrix(self, monkeypatch):
+        img, mask = self._bimodal_image()
+        r_ram = DecorrelationStretch().process(img, "CRGB", 15.0, selection_mask=mask)
+
+        monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
+        r_stream = DecorrelationStretch().process(
+            img, "CRGB", 15.0, selection_mask=mask
+        )
+
+        assert np.array_equal(r_ram.processed_image, r_stream.processed_image)
+
+    def test_mask_actually_changes_calibration(self):
+        """Regression against the old silent-ignore: masked stats must differ."""
+        img, mask = self._bimodal_image()
+        r_masked = DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=mask)
+        r_full = DecorrelationStretch().process(img, "YDS", 15.0)
+        assert not np.allclose(r_masked.color_mean, r_full.color_mean, atol=1.0)
+
+    def test_invalid_mask_rejected_in_streaming(self, monkeypatch):
+        img, _ = self._bimodal_image()
+        monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
+        bad_shape = np.zeros((10, 10), dtype=bool)
+        bad_dtype = np.zeros(img.shape[:2], dtype=np.uint8)
+        with pytest.raises(ValueError, match="Selection mask"):
+            DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=bad_shape)
+        with pytest.raises(ValueError, match="Selection mask"):
+            DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=bad_dtype)
+
+    def test_memory_bounded_with_mask(self, monkeypatch):
+        import tracemalloc
+
+        img, mask = self._bimodal_image()
+        monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
+        tracemalloc.start()
+        DecorrelationStretch().process(img, "YDS", 15.0, selection_mask=mask)
+        _cur, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        # raw image 18 MB; mask 6 MB; peak must stay a small multiple of raw
+        assert peak < img.nbytes * 4 + mask.nbytes * 2
