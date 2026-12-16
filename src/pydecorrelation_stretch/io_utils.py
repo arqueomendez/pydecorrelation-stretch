@@ -7,6 +7,11 @@ import numpy as np
 import psutil
 from PIL import Image
 
+# Scientific tool: users legitimately process 40k x 40k (1.6e9 px) images.
+# Default PIL bomb limit (~89M px) aborts at 2x the limit for trusted local
+# files; raise it to cover the documented massive-image use case.
+Image.MAX_IMAGE_PIXELS = 2_000_000_000
+
 logger = logging.getLogger(__name__)
 
 
@@ -69,8 +74,15 @@ def smart_load_image(file_path: str) -> ImageLoadingResult:
 
             # Conservative threshold: processing peaks at several times the
             # uint8 size (float intermediates), so use a small fraction of
-            # available RAM for the raw image.
-            threshold_mb = available_ram_mb * 0.1
+            # available RAM for the raw image, AND defer to the processing
+            # threshold when it is stricter (keeps loader decision aligned
+            # with the streaming switch used by process()).
+            from .decorrelation import _STREAMING_THRESHOLD_BYTES
+
+            processing_threshold_mb = _STREAMING_THRESHOLD_BYTES / (1024 * 1024)
+            threshold_mb = min(
+                available_ram_mb * 0.1, processing_threshold_mb
+            )
 
             logger.info(f"Image Size: {width}x{height} (~{estimated_size_mb:.2f} MB)")
             logger.info(
