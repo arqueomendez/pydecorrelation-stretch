@@ -249,12 +249,17 @@ class DecorrelationStretch:
     def _calculate_statistics(
         self, pixel_data: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Calculate statistics for decorrelation."""
-        # Optimization: Use float32 to save memory
-        data = pixel_data.astype(np.float32)
-        color_mean = np.mean(data, axis=0)
-        covariance = np.cov(data.T)
-        return color_mean, covariance
+        """Calculate statistics for decorrelation.
+
+        Uses chunked Gram accumulation (StreamingCovariance) instead of
+        np.cov to avoid np.cov's internal full-size copy of the pixel data.
+        """
+        streamer = StreamingCovariance(n_features=3)
+        chunk_rows = 2_000_000  # ~2M pixels per chunk keeps accumulation RAM low
+        n = pixel_data.shape[0]
+        for i in range(0, n, chunk_rows):
+            streamer.update(pixel_data[i : i + chunk_rows])
+        return streamer.finalize()
 
     def _eigendecomposition(
         self, covariance_matrix: np.ndarray
