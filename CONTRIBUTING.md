@@ -6,7 +6,7 @@ Thank you for your interest in contributing to PyDecorrelation Stretch! We welco
 
 ### Prerequisites
 
-- Python 3.10 or higher
+- Python 3.11 or higher
 - [uv](https://github.com/astral-sh/uv) (recommended) or pip
 
 ### Key Dependencies
@@ -28,11 +28,11 @@ This project relies on several key libraries:
 
 2.  **Install dependencies using uv:**
     ```bash
-    uv sync
+    uv sync --all-extras
     ```
     Or with pip:
     ```bash
-    pip install -e .[dev]
+    pip install -e ".[dev,gui]"
     ```
 
 ## Development Workflow
@@ -89,12 +89,13 @@ Push your changes to GitHub and open a Pull Request against the `main` branch. P
 
 ## Project Structure
 
-- `src/dstretch`: Main package source code.
+- `src/pydecorrelation_stretch`: Main package source code.
     - `colorspaces.py`: Definitions of color space transformations.
     - `decorrelation.py`: Core decorrelation stretch algorithm.
     - `independent_processors.py`: Pre-processing tools (contrast, balance, etc.).
     - `pipeline.py`: Main processing pipeline logic.
-    - `gui.py`: Tkinter-based GUI.
+    - `gui.py`: CustomTkinter-based GUI.
+- `scripts/`: Auxiliary scripts (validation harness).
 - `tests/`: Unit and integration tests.
 - `test_images/`: Sample images for testing.
 

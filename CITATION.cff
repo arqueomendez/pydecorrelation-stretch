@@ -14,7 +14,7 @@ authors:
     orcid: 'https://orcid.org/0000-0002-3453-3708'
 identifiers:
   - type: doi
-    value: 10.5281/zenodo.17172812
+    value: 10.5281/zenodo.17172811
 repository-code: 'https://github.com/arqueomendez/pydecorrelation-stretch'
 abstract: >-
   PyDecorrelation Stretch es una implementación avanzada y validada
@@ -26,7 +26,7 @@ abstract: >-
 keywords:
   - decorrelation stretch
   - dstretch
-  - blender
+  - rock art
   - archaeology
 license: CC-BY-NC-4.0
-version: v0.0.1
+version: 0.7.1
