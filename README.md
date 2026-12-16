@@ -57,8 +57,15 @@ uv sync
 
 O usando pip:
 ```bash
-uv pip install -r requirements
+uv pip install -r requirements.txt
 ```
+
+> **Nota:** la instalación base incluye el núcleo del algoritmo y la CLI. Para usar la interfaz gráfica (GUI) instalá también el extra `gui`:
+>
+> ```bash
+> uv sync --extra gui
+> ```
+> o, con pip: `uv pip install -e ".[gui]"`.
 
 ## Descarga de Ejecutable (Windows)
 
@@ -140,10 +147,12 @@ cv2.imwrite("output.jpg", cv2.cvtColor(enhanced, cv2.COLOR_RGB2BGR))
 
 ## Validación y Precisión
 
-- Validación pixel a pixel contra DStretch ImageJ (SSIM promedio >0.9997)
-- 40/40 tests EXCELLENT en suite automática
+- Validación pixel a pixel contra DStretch ImageJ (SSIM global promedio >0.9997 sobre el set de imágenes de validación)
+- 40/40 imágenes EXCELLENT en la última ejecución registrada de la suite de validación
 - 23/23 espacios de color implementados y validados
-- Métricas: SSIM, MSE, diferencias por canal
+- Métricas: SSIM (estadísticas globales), MSE, diferencias por canal
+
+> La métrica SSIM usada en la validación es una versión simplificada con estadísticas globales (no el SSIM estándar de ventana deslizante). La suite y sus imágenes de referencia no están incluidas en el repositorio; para reproducirla ver `scripts/validation.py` y su documentación.
 
 ## Arquitectura y Detalles Técnicos
 
@@ -163,10 +172,11 @@ pydecorrelation-stretch/
 │   ├── cli.py              # Interfaz CLI
 │   ├── gui.py              # Interfaz gráfica
 │   └── ...
+├── scripts/               # Scripts auxiliares (validación, build)
 ├── tests/                 # Pruebas automáticas
 ├── examples/              # Ejemplos de uso
 ├── docs/                  # Documentación técnica
-└── validation_results/    # Resultados de validación
+└── validation_images/     # Imágenes de validación (no versionadas)
 ```
 
 ## Contribución
@@ -194,7 +204,7 @@ Si utilizas PyDecorrelation Stretch en trabajos académicos, por favor cita el s
 
 Formato de cita sugerido (APA 7 para software):
 
-> Méndez, V. (2025). *PyDecorrelation Stretch* (Version 0.5.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.17172811
+> Méndez, V. (2025). *PyDecorrelation Stretch* (Version 0.7.1) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.17172811
 
 ### Autores y Agradecimientos
 
