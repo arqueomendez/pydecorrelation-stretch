@@ -124,7 +124,9 @@ class DecorrelationStretch:
             ProcessingResult: Result with processed image and metadata
         """
         self._validate_inputs(image, colorspace, scale)
-        self._last_original = image.copy()
+        # Keep a reference (not a copy) to save memory with large images;
+        # callers must not mutate the input array while the result is alive.
+        self._last_original = image
 
         colorspace_obj = self.colorspaces[colorspace]
 

@@ -56,13 +56,10 @@ def smart_load_image(file_path: str) -> ImageLoadingResult:
     try:
         with Image.open(path) as img:
             width, height = img.size
-            mode = img.mode
 
-            if mode != "RGB":
-                # Estimate size for RGB conversion
-                channels = 3
-            else:
-                channels = 3  # RGB
+            # Uncompressed RGB size estimate (conversion from other modes
+            # is 3 channels too in this loader)
+            channels = 3
 
             # Estimated uncompressed size in MB
             pixels = width * height
@@ -70,8 +67,10 @@ def smart_load_image(file_path: str) -> ImageLoadingResult:
 
             available_ram_mb = get_available_memory_mb()
 
-            # Safety Threshold: Use max 50% of AVAILABLE RAM
-            threshold_mb = available_ram_mb * 0.5
+            # Conservative threshold: processing peaks at several times the
+            # uint8 size (float intermediates), so use a small fraction of
+            # available RAM for the raw image.
+            threshold_mb = available_ram_mb * 0.1
 
             logger.info(f"Image Size: {width}x{height} (~{estimated_size_mb:.2f} MB)")
             logger.info(
@@ -141,10 +140,10 @@ def _load_to_memmap(file_path: Path, width: int, height: int) -> ImageLoadingRes
                     fp.flush()
 
                 start_row += rows_to_read
-                print(f"Loaded rows {start_row}/{height}...", end="\r")
+                logger.info(f"Loaded rows {start_row}/{height}...")
 
         fp.flush()
-        print("\nMemmap load complete.")
+        logger.info("Memmap load complete.")
 
         # Re-open as read-only (or read-copy-on-write?)
         # Keep it r+ or w+ to allow modifications if needed?

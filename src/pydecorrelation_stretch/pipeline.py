@@ -79,7 +79,9 @@ class DStretchPipeline:
             Complete pipeline result with all intermediate steps
         """
         self._validate_inputs(image, colorspace, scale)
-        self._last_original = image.copy()
+        # Keep a reference (not a copy) to save memory with large images;
+        # callers must not mutate the input array while the result is alive.
+        self._last_original = image
 
         # Step 1: Apply preprocessing (if requested)
         if preprocessing_steps:
@@ -88,10 +90,10 @@ class DStretchPipeline:
             )
             self._preprocessing_results = preprocessing_results
         else:
-            current_image = image.copy()
+            current_image = image
             self._preprocessing_results = []
 
-        self._last_preprocessed = current_image.copy()
+        self._last_preprocessed = current_image
 
         # Step 2: Apply decorrelation stretch to preprocessed image
         decorrelation_result = self.decorrelation.process(
@@ -155,7 +157,7 @@ class DStretchPipeline:
         self, image: np.ndarray, preprocessing_steps: list[dict[str, Any]]
     ) -> tuple[np.ndarray, list[ProcessorResult]]:
         """Apply preprocessing steps in sequence."""
-        current_image = image.copy()
+        current_image = image
         results = []
 
         for step_config in preprocessing_steps:
