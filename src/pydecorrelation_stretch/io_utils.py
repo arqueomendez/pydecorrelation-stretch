@@ -80,9 +80,7 @@ def smart_load_image(file_path: str) -> ImageLoadingResult:
             from .decorrelation import _STREAMING_THRESHOLD_BYTES
 
             processing_threshold_mb = _STREAMING_THRESHOLD_BYTES / (1024 * 1024)
-            threshold_mb = min(
-                available_ram_mb * 0.1, processing_threshold_mb
-            )
+            threshold_mb = min(available_ram_mb * 0.1, processing_threshold_mb)
 
             logger.info(f"Image Size: {width}x{height} (~{estimated_size_mb:.2f} MB)")
             logger.info(
