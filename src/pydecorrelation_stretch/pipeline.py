@@ -406,7 +406,7 @@ def quick_enhance(
         preprocessing = create_preprocessing_config(
             flatten=True,
             auto_contrast=True,
-            flatten_params={"method": "bandpass_filter", "filter_large": 50.0},
+            flatten_params={"method": "bandpass", "large_structures": 50.0},
             auto_contrast_params={"clip_percentage": 0.1, "preserve_colors": True},
         )
         colorspace = colorspace or "LDS"
@@ -417,7 +417,7 @@ def quick_enhance(
             flatten=True,
             color_balance=True,
             auto_contrast=True,
-            flatten_params={"method": "gaussian_background", "filter_large": 40.0},
+            flatten_params={"method": "gaussian", "large_structures": 40.0},
             color_balance_params={"method": "white_patch", "strength": 0.6},
             auto_contrast_params={"clip_percentage": 0.05, "preserve_colors": True},
         )
