@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "pydecorrelation-stretch"
 version = "0.7.1"
-description = "Python implementation of DStretch decorrelation stretch for rock art analysis"
+description = "Python implementation of DStretch decorrelation stretch for rock art analysis with massive-image streaming support"
 authors = [{name = "Víctor Méndez", email = "victor.mendez@uc.cl"}]
 license = {text = "CC BY-NC-4.0"}
 readme = "README.md"
@@ -33,6 +33,19 @@ dev = [
 build = [
     "nuitka==2.8.9",
     "commitizen>=3.31.0",
+]
+
+keywords = [
+    "decorrelation-stretch",
+    "dstretch",
+    "rock-art",
+    "archaeology",
+    "image-processing",
+    "color-space",
+    "pca",
+    "scientific-imaging",
+    "large-images",
+    "streaming",
 ]
 
 [project.scripts]
