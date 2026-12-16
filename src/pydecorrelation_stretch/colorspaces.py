@@ -227,19 +227,31 @@ class YXXColorspace(AbstractColorspace):
         return self._optimized_for
 
     def to_colorspace(self, rgb_image: np.ndarray) -> np.ndarray:
-        rgb_float = rgb_image.astype(np.float64)
-        R, G, B = rgb_float[..., 0], rgb_float[..., 1], rgb_float[..., 2]
-        Y = 0.299 * R + 0.587 * G + 0.114 * B
-        U = self.yxxmuly * (B - self.yxxmulu * Y)
-        V = self.yxxmuly * (R - self.yxxmulv * Y)
-        return np.stack([Y, U, V], axis=-1)
+        # float32 halves memory for large images; precision loss is far below
+        # the 1/255 quantization of the uint8 output path.
+        rgb_float = rgb_image.astype(np.float32)
+        result = np.empty(
+            (rgb_float.shape[0], rgb_float.shape[1], 3), dtype=np.float32
+        )
+        result[..., 0] = 0.299 * rgb_float[..., 0] + 0.587 * rgb_float[..., 1] + 0.114 * rgb_float[..., 2]
+        Y = result[..., 0]
+        result[..., 1] = self.yxxmuly * (
+            rgb_float[..., 2] - self.yxxmulu * Y
+        )
+        result[..., 2] = self.yxxmuly * (
+            rgb_float[..., 0] - self.yxxmulv * Y
+        )
+        return result
 
     def from_colorspace(self, color_image: np.ndarray) -> np.ndarray:
         Y, U, V = color_image[..., 0], color_image[..., 1], color_image[..., 2]
         R = V / self.yxxmuly + self.yxxmulv * Y
         B = U / self.yxxmuly + self.yxxmulu * Y
         G = (Y - 0.299 * R - 0.114 * B) / 0.587
-        rgb_image = np.stack([R, G, B], axis=-1)
+        rgb_image = np.empty((Y.shape[0], Y.shape[1], 3), dtype=Y.dtype)
+        rgb_image[..., 0] = R
+        rgb_image[..., 1] = G
+        rgb_image[..., 2] = B
         return np.clip(rgb_image, 0, 255).astype(np.uint8)
 
 

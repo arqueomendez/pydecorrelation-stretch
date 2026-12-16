@@ -89,7 +89,7 @@ def rgb_to_lab_fast(rgb_image, rgb_to_xyz_lut, RGB_TO_XYZ, D65_WHITE, xyz_to_lab
     relying on read-only access.
     """
     height, width, _ = rgb_image.shape
-    result = np.empty((height, width, 3), dtype=np.float64)
+    result = np.empty((height, width, 3), dtype=np.float32)
 
     # Unpack constants
     xr, xg, xb = RGB_TO_XYZ[0, 0], RGB_TO_XYZ[0, 1], RGB_TO_XYZ[0, 2]
