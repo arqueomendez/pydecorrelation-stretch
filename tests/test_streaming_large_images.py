@@ -1,6 +1,5 @@
 """Regression tests for large-image (streaming/memmap) processing paths."""
 
-
 import numpy as np
 import pytest
 from PIL import Image
@@ -109,9 +108,7 @@ class TestMemmapEndToEnd:
         Image.fromarray(img).save(jpg)
 
         # Force memmap decision regardless of available RAM
-        monkeypatch.setattr(
-            dec, "_STREAMING_THRESHOLD_BYTES", 1024
-        )
+        monkeypatch.setattr(dec, "_STREAMING_THRESHOLD_BYTES", 1024)
         import pydecorrelation_stretch.io_utils as io
 
         monkeypatch.setattr(io, "get_available_memory_mb", lambda: 0.001)
@@ -130,9 +127,7 @@ class TestMemmapEndToEnd:
         assert result.processed_image.shape == img.shape
         assert result.processed_image.dtype == np.uint8
         # Streaming result must match the RAM reference within quantization
-        r_ram = DecorrelationStretch().process(
-            img_disk, colorspace="YDS", scale=15.0
-        )
+        r_ram = DecorrelationStretch().process(img_disk, colorspace="YDS", scale=15.0)
         d = np.abs(
             result.processed_image.astype(int) - r_ram.processed_image.astype(int)
         )

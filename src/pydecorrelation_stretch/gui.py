@@ -1008,8 +1008,7 @@ class DStretchGUI:
         if filename:
             try:
                 is_huge = isinstance(self.processed_image, np.memmap) or (
-                    getattr(self.processed_image, "nbytes", 0)
-                    > 256 * 1024 * 1024
+                    getattr(self.processed_image, "nbytes", 0) > 256 * 1024 * 1024
                 )
 
                 # Resize back to original dimensions if needed
@@ -1068,14 +1067,20 @@ class DStretchGUI:
                 "<2sIHHIIiiHHIIiiII",
                 b"BM",
                 54 + data_size,
-                0, 0, 54,
+                0,
+                0,
+                54,
                 40,
-                width, height,
-                1, 24,
+                width,
+                height,
+                1,
+                24,
                 0,
                 data_size,
-                2835, 2835,
-                0, 0,
+                2835,
+                2835,
+                0,
+                0,
             )
             pad_bytes = b"\x00" * padding
             with open(tmp_bmp, "wb") as out:
@@ -1097,6 +1102,7 @@ class DStretchGUI:
         finally:
             if tmp_bmp and Path(tmp_bmp).exists():
                 Path(tmp_bmp).unlink()
+
     def _reset_button_states(self):
         self.active_processors.clear()
         if hasattr(self, "preprocess_buttons"):

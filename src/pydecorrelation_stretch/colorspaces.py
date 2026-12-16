@@ -230,17 +230,15 @@ class YXXColorspace(AbstractColorspace):
         # float32 halves memory for large images; precision loss is far below
         # the 1/255 quantization of the uint8 output path.
         rgb_float = rgb_image.astype(np.float32)
-        result = np.empty(
-            (rgb_float.shape[0], rgb_float.shape[1], 3), dtype=np.float32
+        result = np.empty((rgb_float.shape[0], rgb_float.shape[1], 3), dtype=np.float32)
+        result[..., 0] = (
+            0.299 * rgb_float[..., 0]
+            + 0.587 * rgb_float[..., 1]
+            + 0.114 * rgb_float[..., 2]
         )
-        result[..., 0] = 0.299 * rgb_float[..., 0] + 0.587 * rgb_float[..., 1] + 0.114 * rgb_float[..., 2]
         Y = result[..., 0]
-        result[..., 1] = self.yxxmuly * (
-            rgb_float[..., 2] - self.yxxmulu * Y
-        )
-        result[..., 2] = self.yxxmuly * (
-            rgb_float[..., 0] - self.yxxmulv * Y
-        )
+        result[..., 1] = self.yxxmuly * (rgb_float[..., 2] - self.yxxmulu * Y)
+        result[..., 2] = self.yxxmuly * (rgb_float[..., 0] - self.yxxmulv * Y)
         return result
 
     def from_colorspace(self, color_image: np.ndarray) -> np.ndarray:
