@@ -962,9 +962,7 @@ class DStretchGUI:
 
         if _should_stream(image):
             params = self._streaming_params_for(name)
-            return stream_preprocess_step(
-                image, {"type": name, "params": params}
-            ).image
+            return stream_preprocess_step(image, {"type": name, "params": params}).image
         return self.processors[name](image)
 
     def _streaming_params_for(self, name):

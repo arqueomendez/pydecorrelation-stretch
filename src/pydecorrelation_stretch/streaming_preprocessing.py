@@ -58,12 +58,8 @@ class _ClippedChannelStats:
         self.counts += np.bincount(v_u8, minlength=256)
 
     def finalize_bounds(self) -> tuple[float, float]:
-        lower = percentile_from_counts(
-            self.counts, self.percentile_clip
-        )
-        upper = percentile_from_counts(
-            self.counts, 100 - self.percentile_clip
-        )
+        lower = percentile_from_counts(self.counts, self.percentile_clip)
+        upper = percentile_from_counts(self.counts, 100 - self.percentile_clip)
         return lower, upper
 
 
@@ -82,9 +78,7 @@ def _write_output_like(image: np.ndarray) -> np.ndarray:
 
         fd, temp_path = tempfile.mkstemp()
         os.close(fd)
-        return np.memmap(
-            temp_path, dtype="uint8", mode="w+", shape=image.shape
-        )
+        return np.memmap(temp_path, dtype="uint8", mode="w+", shape=image.shape)
     return np.empty(image.shape, dtype=np.uint8)
 
 
@@ -140,9 +134,7 @@ def _stream_hue_shift(image: np.ndarray, params: dict[str, Any]) -> ProcessingRe
         hsv[:, :, 0] = np.clip(hsv[:, :, 0], 0, 179)
         hsv[:, :, 1] = np.clip(hsv[:, :, 1], 0, 255)
         hsv[:, :, 2] = np.clip(hsv[:, :, 2], 0, 255)
-        output[i:end] = cv2.cvtColor(
-            hsv.astype(np.uint8), cv2.COLOR_HSV2RGB
-        )
+        output[i:end] = cv2.cvtColor(hsv.astype(np.uint8), cv2.COLOR_HSV2RGB)
 
     return ProcessingResult(
         image=output,
@@ -182,9 +174,7 @@ def _stream_auto_contrast(
     output = _write_output_like(image)
     lower_bounds, upper_bounds = [], []
     for c in range(3):
-        lower_bounds.append(
-            percentile_from_counts(hists[c], saturated_pixels / 2)
-        )
+        lower_bounds.append(percentile_from_counts(hists[c], saturated_pixels / 2))
         upper_bounds.append(
             percentile_from_counts(hists[c], 100 - saturated_pixels / 2)
         )
@@ -214,8 +204,7 @@ def _stream_auto_contrast(
         statistics={
             "mode": "streaming",
             "bounds": {
-                f"channel_{c}": (lower_bounds[c], upper_bounds[c])
-                for c in range(3)
+                f"channel_{c}": (lower_bounds[c], upper_bounds[c]) for c in range(3)
             },
         },
     )
@@ -264,9 +253,7 @@ def _stream_color_balance(
             max_values = []
             for c in range(3):
                 counts = stats_acc[c].counts
-                max_values.append(
-                    percentile_from_counts(counts, 100 - percentile_clip)
-                )
+                max_values.append(percentile_from_counts(counts, 100 - percentile_clip))
             global_max = max(max_values)
             for c, max_val in enumerate(max_values):
                 if max_val > 1e-6:
@@ -288,13 +275,9 @@ def _stream_color_balance(
             for c in range(3):
                 corrected[:, :, c] *= correction_factors[c]
         else:
-            corrected = helper._manual_balance(
-                chunk_float, temperature, tint, strength
-            )
+            corrected = helper._manual_balance(chunk_float, temperature, tint, strength)
         if preserve_luminance:
-            corrected = helper._preserve_luminance(
-                chunk, corrected
-            )
+            corrected = helper._preserve_luminance(chunk, corrected)
         output[i:end] = _ensure_uint8_range(corrected)
 
     return ProcessingResult(

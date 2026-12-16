@@ -108,9 +108,7 @@ class TestFlattenGuard:
 
     def test_flatten_works_in_ram(self):
         img = _image(6, (32, 32, 3))
-        r = FlattenProcessor().process(
-            img, method="bandpass", suppress_stripes=False
-        )
+        r = FlattenProcessor().process(img, method="bandpass", suppress_stripes=False)
         assert r.image.shape == img.shape
 
 
@@ -127,7 +125,9 @@ class TestPipelineStreamingIntegration:
         processed, results = pipeline.apply_preprocessing_only(img, config)
 
         r_ref_inv = InvertProcessor().process(img)
-        r_ref_ac = AutoContrastProcessor().process(r_ref_inv.image, saturated_pixels=0.35)
+        r_ref_ac = AutoContrastProcessor().process(
+            r_ref_inv.image, saturated_pixels=0.35
+        )
         d = np.abs(processed.astype(int) - r_ref_ac.image.astype(int))
         assert d.max() == 0
         assert results[1].image is processed  # chain via streaming results
