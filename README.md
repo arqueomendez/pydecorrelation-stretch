@@ -12,7 +12,7 @@ PyDecorrelation Stretch permite revelar pigmentos y detalles invisibles en fotog
 
 - **Replicación exacta** del algoritmo DStretch ImageJ (validación >99.97% SSIM)
 - **23 espacios de color** (YDS, CRGB, LRE, LAB, RGB, etc.)
-- **Soporte para Imágenes Masivas**: Procesamiento "Auto-Memmap" inteligente.
+- **Soporte para Imágenes Masivas**: procesamiento por chunks (streaming) para imágenes de cualquier tamaño: el pico de RAM se mantiene acotado (~1–2 GB) independientemente del tamaño del archivo, tanto en CLI como en GUI.
 - **Nueva Interfaz "Premium"**: GUI moderna con tema oscuro (CustomTkinter).
 - **Interfaces CLI y GUI** multiplataforma (Windows, macOS, Linux)
 - **API de Python** para scripting y procesamiento por lotes.
@@ -159,7 +159,9 @@ cv2.imwrite("output.jpg", cv2.cvtColor(enhanced, cv2.COLOR_RGB2BGR))
 - Núcleo matemático desacoplado de interfaces
 - Procesadores independientes (preprocesamiento: flatten, auto-contraste, balance de color, etc.)
 - Pipeline configurable y extensible
-- Optimización: LUTs precomputadas, procesamiento por chunks, threading en GUI
+- Optimización: LUTs precomputadas, procesamiento por chunks (streaming) para imágenes masivas, float32 en conversiones de color, threading en GUI
+
+> **Imágenes masivas**: a partir de ~256 MB de datos sin comprimir, el procesamiento entra en modo streaming por chunks (el CLI carga vía memmap en disco automáticamente). El argumento `--selection-mask` (máscara de selección) no está disponible en modo streaming; procesá sin máscara o recortá la imagen previamente.
 - Documentación inline y en `docs/`
 
 ## Estructura del Proyecto

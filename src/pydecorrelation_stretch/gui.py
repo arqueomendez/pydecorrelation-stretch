@@ -15,6 +15,8 @@ Fecha: Septiembre 2025
 
 import gc
 import logging
+import struct
+import tempfile
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -1005,30 +1007,96 @@ class DStretchGUI:
         )
         if filename:
             try:
-                image_to_save = self.processed_image.copy()
+                is_huge = isinstance(self.processed_image, np.memmap) or (
+                    getattr(self.processed_image, "nbytes", 0)
+                    > 256 * 1024 * 1024
+                )
 
                 # Resize back to original dimensions if needed
-                if self.original_dimensions is not None:
-                    current_h, current_w = image_to_save.shape[:2]
-                    orig_h, orig_w = self.original_dimensions
-                    if (current_h, current_w) != (orig_h, orig_w):
+                needs_resize = (
+                    self.original_dimensions is not None
+                    and self.processed_image.shape[:2] != self.original_dimensions[::-1]
+                )
+
+                if is_huge and not needs_resize:
+                    # Stream memmap/large arrays to disk row-chunk by row-chunk
+                    # to avoid materializing the full image in RAM.
+                    self._stream_save_image(filename)
+                else:
+                    image_to_save = self.processed_image.copy()
+
+                    if needs_resize:
+                        orig_w, orig_h = self.original_dimensions
                         image_to_save = cv2.resize(
                             image_to_save,
                             (orig_w, orig_h),
                             interpolation=cv2.INTER_LANCZOS4,
                         )
 
-                # Configure save options
-                save_kwargs = {}
-                if filename.lower().endswith((".jpg", ".jpeg")):
-                    save_kwargs["quality"] = 95
-                    save_kwargs["subsampling"] = 0
-
-                Image.fromarray(image_to_save).save(filename, **save_kwargs)
+                    # Configure save options
+                    save_kwargs = self._save_kwargs(filename)
+                    Image.fromarray(image_to_save).save(filename, **save_kwargs)
                 self._set_status(f"Saved: {Path(filename).name}")
             except Exception as e:
                 messagebox.showerror("Save Error", f"Could not save image:\n{e}")
 
+    @staticmethod
+    def _save_kwargs(filename: str) -> dict:
+        save_kwargs: dict = {}
+        if filename.lower().endswith((".jpg", ".jpeg")):
+            save_kwargs["quality"] = 95
+            save_kwargs["subsampling"] = 0
+        return save_kwargs
+
+    def _stream_save_image(self, filename: str, chunk_rows: int = 2048) -> None:
+        """Save a large image to disk without loading it fully into RAM.
+
+        Builds the BMP file incrementally (header + bottom-up raw rows,
+        constant RAM) and then re-encodes it once to the requested format.
+        """
+        img = self.processed_image
+        height, width = img.shape[:2]
+        save_kwargs = self._save_kwargs(filename)
+        tmp_bmp = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".bmp", delete=False) as f:
+                tmp_bmp = f.name
+            row_bytes = width * 3
+            padding = (4 - (row_bytes % 4)) % 4
+            data_size = (row_bytes + padding) * height
+            header = struct.pack(
+                "<2sIHHIIiiHHIIiiII",
+                b"BM",
+                54 + data_size,
+                0, 0, 54,
+                40,
+                width, height,
+                1, 24,
+                0,
+                data_size,
+                2835, 2835,
+                0, 0,
+            )
+            pad_bytes = b"\x00" * padding
+            with open(tmp_bmp, "wb") as out:
+                out.write(header)
+                # BMP stores rows bottom-up: iterate from the last row back.
+                # Row-at-a-time keeps writes correct and RAM bounded to
+                # chunk_rows x row_bytes.
+                # Bottom-up chunks: each row written exactly once
+                for top in range(height, 0, -chunk_rows):
+                    bottom = max(top - chunk_rows, 0)
+                    rows = np.asarray(img[bottom:top])[::-1]
+                    # BMP stores channels as BGR, our array is RGB
+                    rows = rows[..., ::-1]
+                    for row in rows:
+                        out.write(row.tobytes())
+                        if padding:
+                            out.write(pad_bytes)
+            Image.open(tmp_bmp).save(filename, **save_kwargs)
+        finally:
+            if tmp_bmp and Path(tmp_bmp).exists():
+                Path(tmp_bmp).unlink()
     def _reset_button_states(self):
         self.active_processors.clear()
         if hasattr(self, "preprocess_buttons"):
