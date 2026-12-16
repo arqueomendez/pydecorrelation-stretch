@@ -8,3 +8,19 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.atl/
+
+# Generated validation outputs and inputs (see scripts/validation.py)
+validation_results/
+
+# Local reports and build scratch
+pyright_regression_report_*.txt
+*.log
+launcher.py
