@@ -23,6 +23,17 @@ import numpy as np
 from .colorspaces import COLORSPACES, BuiltinMatrixColorspace, ColorspaceManager
 from .streaming import StreamingCovariance
 
+# Images whose raw uint8 payload exceeds this size are processed in
+# chunked streaming mode regardless of their storage (RAM or memmap):
+# float intermediates for the full image would otherwise peak at 8-16x
+# the raw size.
+_STREAMING_THRESHOLD_BYTES = 256 * 1024 * 1024
+
+
+def _should_stream(image: np.ndarray) -> bool:
+    """Decide chunked streaming for memmaps and large RAM arrays alike."""
+    return isinstance(image, np.memmap) or image.nbytes > _STREAMING_THRESHOLD_BYTES
+
 
 class ProcessingResult:
     """Result container for decorrelation stretch processing."""
@@ -124,6 +135,11 @@ class DecorrelationStretch:
             ProcessingResult: Result with processed image and metadata
         """
         self._validate_inputs(image, colorspace, scale)
+        if selection_mask is not None and _should_stream(image):
+            raise ValueError(
+                "selection_mask is not supported in streaming mode "
+                "(large images); process without a mask or crop the image first"
+            )
         # Keep a reference (not a copy) to save memory with large images;
         # callers must not mutate the input array while the result is alive.
         self._last_original = image
@@ -136,9 +152,9 @@ class DecorrelationStretch:
             base_cs_obj = self.colorspaces[base_cs_name]
 
             # Check for Memmap / Streaming Mode
-            is_memmap = isinstance(image, np.memmap)
+            should_stream = _should_stream(image)
 
-            if is_memmap:
+            if should_stream:
                 # Calculate mean using streaming (ignore covariance)
                 color_mean, _ = self._calculate_statistics_streaming_fused(
                     image, base_cs_obj, selection_mask
@@ -165,9 +181,9 @@ class DecorrelationStretch:
             # RUTA 1: ANÁLISIS ESTADÍSTICO
             adjusted_scale = scale * colorspace_obj.scale_adjust_factor
 
-            is_memmap = isinstance(image, np.memmap)
+            should_stream = _should_stream(image)
 
-            if is_memmap:
+            if should_stream:
                 # Streaming Statistics
                 color_mean, covariance_matrix = (
                     self._calculate_statistics_streaming_fused(
@@ -319,7 +335,6 @@ class DecorrelationStretch:
         Calculate statistics using streaming (chunked) processing.
         Fuses 'to_colorspace' and stat accumulation to avoid creating large intermediate arrays.
         """
-        # Note: selection_mask is currently ignored in streaming mode for simplicity
         streamer = StreamingCovariance(n_features=3)
 
         height, width = image.shape[:2]
